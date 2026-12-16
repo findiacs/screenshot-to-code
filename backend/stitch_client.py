@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false
 """Google Stitch client.
 
 Google Stitch exposes a remote MCP server (JSON-RPC 2.0 over HTTPS).  This

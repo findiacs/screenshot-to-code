@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false
 """Google Stitch provider session.
 
 Stitch is a UI design agent reached through its remote MCP server.  It does

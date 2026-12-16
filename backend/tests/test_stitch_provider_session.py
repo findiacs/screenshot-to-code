@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false
 import base64
 import io
 from typing import Any
@@ -127,13 +128,16 @@ async def test_text_create_sends_cleaned_prompt_and_returns_create_file() -> Non
 
     turn = await session.stream_turn(on_event)
 
+    assert client.create_project.await_args is not None
     assert client.create_project.await_args.args == ("Screenshot to Code",)
+    assert client.generate_screen_from_text.await_args is not None
     generate_args, generate_kwargs = client.generate_screen_from_text.await_args
     assert generate_args[0] == "111"
     assert "Generate UI for a pricing page." in generate_args[1]
     assert "generate_images" not in generate_args[1]
     assert generate_kwargs["device_type"] == "DESKTOP"
     assert generate_kwargs["model_id"] == "GEMINI_3_8_FLASH"
+    assert client.download_html.await_args is not None
     assert client.download_html.await_args.args == ("projects/111/files/333",)
 
     assert len(turn.tool_calls) == 1
@@ -201,6 +205,7 @@ async def test_image_create_uploads_screenshot_and_edits_the_uploaded_screen() -
     assert upload_args.args[1].startswith(b"\x89PNG")
     assert upload_args.kwargs["title"] == "Uploaded screenshot"
 
+    assert client.edit_screens.await_args is not None
     edit_args, edit_kwargs = client.edit_screens.await_args
     assert edit_args[0] == "111"
     assert edit_args[1] == ["uploaded"]
@@ -234,6 +239,7 @@ async def test_update_with_marker_edits_the_existing_stitch_screen() -> None:
     turn = await session.stream_turn(on_event)
 
     client.create_project.assert_not_awaited()
+    assert client.edit_screens.await_args is not None
     edit_args, edit_kwargs = client.edit_screens.await_args
     assert edit_args[0] == "111"
     assert edit_args[1] == ["222"]

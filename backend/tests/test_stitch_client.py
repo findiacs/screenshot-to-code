@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false
 import base64
 import json
 
