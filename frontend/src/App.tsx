@@ -93,6 +93,7 @@ function App() {
       replicateApiKey: null,
       anthropicApiKey: null,
       geminiApiKey: null,
+      stitchApiKey: null,
       screenshotOneApiKey: null,
       isImageGenerationEnabled: true,
       editorTheme: EditorTheme.COBALT,

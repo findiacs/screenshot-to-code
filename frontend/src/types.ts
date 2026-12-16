@@ -26,6 +26,7 @@ export interface Settings {
   isTermOfServiceAccepted: boolean;
   anthropicApiKey: string | null;
   geminiApiKey: string | null;
+  stitchApiKey: string | null;
 }
 
 export interface DesignSystem {

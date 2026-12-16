@@ -48,6 +48,8 @@ export enum CodeGenerationModel {
   GEMINI_3_6_FLASH_MEDIUM = "gemini-3.6-flash (medium thinking)",
   GEMINI_3_6_FLASH_LOW = "gemini-3.6-flash (low thinking)",
   GEMINI_3_6_FLASH_MINIMAL = "gemini-3.6-flash (minimal thinking)",
+  STITCH_GEMINI_3_8_FLASH = "stitch (gemini-3.8-flash)",
+  STITCH_GEMINI_3_5_FLASH_LITE = "stitch (gemini-3.5-flash-lite)",
 }
 
 export type VariantLabelTone = "fast" | "max";
@@ -227,5 +229,11 @@ export const CODE_GENERATION_MODEL_DESCRIPTIONS: {
   },
   "gemini-3.1-pro-preview (low thinking)": {
     name: "Gemini 3.1 Pro (low)",
+  },
+  "stitch (gemini-3.8-flash)": {
+    name: "Stitch · Gemini 3.8 Flash",
+  },
+  "stitch (gemini-3.5-flash-lite)": {
+    name: "Stitch · Gemini 3.5 Flash-Lite",
   },
 };
