@@ -8,8 +8,9 @@ from config import (
     OPENAI_API_KEY,
     OPENAI_BASE_URL,
     REPLICATE_API_KEY,
+    STITCH_API_KEY,
 )
-from llm import Llm, OPENAI_MODELS, ANTHROPIC_MODELS, GEMINI_MODELS
+from llm import Llm, OPENAI_MODELS, ANTHROPIC_MODELS, GEMINI_MODELS, STITCH_MODELS
 from agent.runner import Agent
 from fs_logging.agent_runs import AgentRunRecorder
 from prompts.create.image import build_image_prompt_messages
@@ -44,6 +45,8 @@ async def _run_eval_agent(
         raise Exception("Gemini API key not found")
     if model in OPENAI_MODELS and not OPENAI_API_KEY:
         raise Exception("OpenAI API key not found")
+    if model in STITCH_MODELS and not STITCH_API_KEY:
+        raise Exception("Google Stitch API key not found")
 
     print(f"[EVALS] Using agent runner for model: {model.value}")
 
@@ -75,6 +78,7 @@ async def _run_eval_agent(
         initial_file_state=None,
         option_codes=None,
         recorder=recorder,
+        stitch_api_key=STITCH_API_KEY,
     )
     return await runner.run(model, prompt_messages)
 

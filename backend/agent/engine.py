@@ -67,6 +67,7 @@ class AgentEngine:
         initial_file_state: Optional[Dict[str, str]] = None,
         option_codes: Optional[List[str]] = None,
         recorder: Optional[AgentRunRecorder] = None,
+        stitch_api_key: Optional[str] = None,
     ):
         self.send_message = send_message
         self.variant_index = variant_index
@@ -76,6 +77,7 @@ class AgentEngine:
         self.anthropic_api_key = anthropic_api_key
         self.gemini_api_key = gemini_api_key
         self.replicate_api_key = replicate_api_key
+        self.stitch_api_key = stitch_api_key
         self.should_generate_images = should_generate_images
         self.should_extract_assets = should_extract_assets
 
@@ -350,6 +352,7 @@ class AgentEngine:
                 self.should_extract_assets and bool(self.tool_runtime.input_images)
             ),
             recorder=self.recorder,
+            stitch_api_key=self.stitch_api_key,
         )
         try:
             result = await self._run_with_session(session)

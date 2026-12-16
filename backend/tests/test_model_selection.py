@@ -222,3 +222,69 @@ class TestModelSelectionNoKeys:
                 anthropic_api_key=None,
                 gemini_api_key=None,
             )
+
+class TestModelSelectionStitch:
+    """Test model selection with a Google Stitch API key."""
+
+    def setup_method(self):
+        """Set up test fixtures."""
+        mock_throw_error = AsyncMock()
+        self.model_selector = ModelSelectionStage(mock_throw_error)
+
+    @pytest.mark.asyncio
+    async def test_stitch_only(self):
+        """Stitch only: both Stitch models cycle across four variants."""
+        models = await self.model_selector.select_models(
+            generation_type="create",
+            input_mode="text",
+            openai_api_key=None,
+            anthropic_api_key=None,
+            gemini_api_key=None,
+            stitch_api_key="key",
+        )
+
+        expected = [
+            Llm.STITCH_GEMINI_3_8_FLASH,
+            Llm.STITCH_GEMINI_3_5_FLASH_LITE,
+            Llm.STITCH_GEMINI_3_8_FLASH,
+            Llm.STITCH_GEMINI_3_5_FLASH_LITE,
+        ]
+        assert models == expected
+
+    @pytest.mark.asyncio
+    async def test_stitch_takes_the_first_slot_with_gemini(self):
+        """Stitch + Gemini: Stitch first, then the Gemini-only rotation."""
+        models = await self.model_selector.select_models(
+            generation_type="create",
+            input_mode="text",
+            openai_api_key=None,
+            anthropic_api_key=None,
+            gemini_api_key="key",
+            stitch_api_key="key",
+        )
+
+        expected = [
+            Llm.STITCH_GEMINI_3_8_FLASH,
+            Llm.GEMINI_3_FLASH_PREVIEW_MINIMAL,
+            Llm.GEMINI_3_1_PRO_PREVIEW_LOW,
+            Llm.GEMINI_3_FLASH_PREVIEW_HIGH,
+        ]
+        assert models == expected
+
+    @pytest.mark.asyncio
+    async def test_stitch_update_uses_the_first_slot(self):
+        """Update flow: Stitch first, Gemini edit model second."""
+        models = await self.model_selector.select_models(
+            generation_type="update",
+            input_mode="image",
+            openai_api_key="key",
+            anthropic_api_key="key",
+            gemini_api_key="key",
+            stitch_api_key="key",
+        )
+
+        expected = [
+            Llm.STITCH_GEMINI_3_8_FLASH,
+            Llm.GEMINI_3_FLASH_PREVIEW_MINIMAL,
+        ]
+        assert models == expected

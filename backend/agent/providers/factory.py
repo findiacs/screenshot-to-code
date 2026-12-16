@@ -9,10 +9,11 @@ from agent.providers.anthropic import AnthropicProviderSession, serialize_anthro
 from agent.providers.base import ProviderSession
 from agent.providers.gemini import GeminiProviderSession, serialize_gemini_tools
 from agent.providers.openai import OpenAIProviderSession, serialize_openai_tools
+from agent.providers.stitch import StitchProviderSession
 from agent.tools import canonical_tool_definitions
 from config import REPLICATE_API_KEY
 from fs_logging.agent_runs import AgentRunRecorder
-from llm import ANTHROPIC_MODELS, GEMINI_MODELS, OPENAI_MODELS, Llm
+from llm import ANTHROPIC_MODELS, GEMINI_MODELS, OPENAI_MODELS, STITCH_MODELS, Llm
 from preview_screenshot import is_screenshot_preview_available
 
 
@@ -27,6 +28,7 @@ def create_provider_session(
     replicate_api_key: Optional[str],
     should_extract_assets: bool = True,
     recorder: Optional[AgentRunRecorder] = None,
+    stitch_api_key: Optional[str] = None,
 ) -> ProviderSession:
     canonical_tools = canonical_tool_definitions(
         image_generation_enabled=should_generate_images,
@@ -74,6 +76,17 @@ def create_provider_session(
             model=model,
             prompt_messages=prompt_messages,
             tools=serialize_gemini_tools(canonical_tools),
+            recorder=recorder,
+        )
+
+    if model in STITCH_MODELS:
+        if not stitch_api_key:
+            raise Exception("Google Stitch API key is missing.")
+
+        return StitchProviderSession(
+            api_key=stitch_api_key,
+            model=model,
+            prompt_messages=prompt_messages,
             recorder=recorder,
         )
 
