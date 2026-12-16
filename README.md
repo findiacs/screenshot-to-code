@@ -63,10 +63,17 @@ key is present, Stitch takes the first variant slot.
 Stitch runs through its remote MCP server (`https://stitch.googleapis.com/mcp`).
 For a screenshot, the image is uploaded to a new Stitch project and recreated
 with `edit_screens`; text prompts use `generate_screen_from_text`. The resulting
-HTML is downloaded back into the app. Stitch screens take 60–120 seconds, so
-the Stitch variant finishes later than the LLM variants, and update requests on
-a Stitch variant edit the same Stitch screen. The Stitch variant is intended
-for the `html_tailwind` / `html_css` stacks.
+HTML is downloaded back into the app. Stitch generation is long-running (the
+MCP tool itself warns it can take a few minutes; test screens here took around
+60–120 s), so the Stitch variant can be slow — there is no guaranteed ordering
+against the LLM variants. Update requests on a Stitch variant edit the same
+Stitch screen.
+
+Stitch returns a standalone HTML + Tailwind page, so the variant matches the
+`html_tailwind` stack. Other stacks (`html_css`, React, Vue, Bootstrap, Ionic)
+are not converted by this integration — for those, convert the Stitch HTML with
+the official `stitch-react-components` / `stitch-react-native` skills or add a
+conversion step.
 
 If you'd like to run the app with Ollama open-source models (not recommended due to poor-quality results), [follow this comment](https://github.com/abi/screenshot-to-code/issues/354#issuecomment-2435479853).
 
