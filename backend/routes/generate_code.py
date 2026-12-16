@@ -19,6 +19,7 @@ from config import (
     OPENAI_API_KEY,
     OPENAI_BASE_URL,
     REPLICATE_API_KEY,
+    STITCH_API_KEY,
 )
 from custom_types import InputMode
 from llm import (
@@ -73,6 +74,7 @@ from routes.model_choice_sets import (
     GEMINI_ONLY_MODELS,
     OPENAI_ANTHROPIC_MODELS,
     OPENAI_ONLY_MODELS,
+    STITCH_ONLY_MODELS,
     VIDEO_VARIANT_MODELS,
 )
 
@@ -268,6 +270,7 @@ class ExtractedParams:
     should_extract_assets: bool = True
     asset_base_url: str = ""
     design_system: str | None = None
+    stitch_api_key: str | None = None
 
 
 class ParameterExtractionStage:
@@ -312,6 +315,9 @@ class ParameterExtractionStage:
         )
         replicate_api_key = self._get_from_settings_dialog_or_env(
             params, "replicateApiKey", REPLICATE_API_KEY
+        )
+        stitch_api_key = self._get_from_settings_dialog_or_env(
+            params, "stitchApiKey", STITCH_API_KEY
         )
 
         # Base URL for OpenAI API
@@ -390,6 +396,7 @@ class ParameterExtractionStage:
             option_codes=option_codes,
             asset_base_url=self.asset_base_url,
             design_system=design_system,
+            stitch_api_key=stitch_api_key,
         )
 
     def _get_from_settings_dialog_or_env(
@@ -421,6 +428,7 @@ class ModelSelectionStage:
         openai_api_key: str | None,
         anthropic_api_key: str | None,
         gemini_api_key: str | None = None,
+        stitch_api_key: str | None = None,
     ) -> List[Llm]:
         """Select appropriate models based on available API keys"""
         try:
@@ -432,6 +440,7 @@ class ModelSelectionStage:
                 openai_api_key,
                 anthropic_api_key,
                 gemini_api_key,
+                stitch_api_key,
             )
 
             # Print the variant models (one per line)
@@ -442,9 +451,10 @@ class ModelSelectionStage:
             return variant_models
         except Exception:
             await self.throw_error(
-                "No OpenAI, Anthropic, or Gemini API key found. Please add the environment variable "
-                "OPENAI_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY to backend/.env or in the settings dialog. "
-                "If you add it to .env, make sure to restart the backend server."
+                "No OpenAI, Anthropic, Gemini or Google Stitch API key found. Please add the "
+                "environment variable OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY or "
+                "STITCH_API_KEY to backend/.env or in the settings dialog. If you add it to "
+                ".env, make sure to restart the backend server."
             )
             raise Exception("No API key")
 
@@ -456,6 +466,7 @@ class ModelSelectionStage:
         openai_api_key: str | None,
         anthropic_api_key: str | None,
         gemini_api_key: str | None,
+        stitch_api_key: str | None = None,
     ) -> List[Llm]:
         """Simple model cycling that scales with num_variants"""
 
@@ -469,27 +480,38 @@ class ModelSelectionStage:
             return list(VIDEO_VARIANT_MODELS)
 
         # Define models based on available API keys
+        base_models: List[Llm] = []
         if gemini_api_key and anthropic_api_key and openai_api_key:
             if input_mode == "text" and generation_type == "create":
-                models = list(ALL_KEYS_MODELS_TEXT_CREATE)
+                base_models = list(ALL_KEYS_MODELS_TEXT_CREATE)
             elif generation_type == "update":
-                models = list(ALL_KEYS_MODELS_UPDATE)
+                base_models = list(ALL_KEYS_MODELS_UPDATE)
             else:
-                models = list(ALL_KEYS_MODELS_DEFAULT)
+                base_models = list(ALL_KEYS_MODELS_DEFAULT)
         elif gemini_api_key and anthropic_api_key:
-            models = list(GEMINI_ANTHROPIC_MODELS)
+            base_models = list(GEMINI_ANTHROPIC_MODELS)
         elif gemini_api_key and openai_api_key:
-            models = list(GEMINI_OPENAI_MODELS)
+            base_models = list(GEMINI_OPENAI_MODELS)
         elif openai_api_key and anthropic_api_key:
-            models = list(OPENAI_ANTHROPIC_MODELS)
+            base_models = list(OPENAI_ANTHROPIC_MODELS)
         elif gemini_api_key:
-            models = list(GEMINI_ONLY_MODELS)
+            base_models = list(GEMINI_ONLY_MODELS)
         elif anthropic_api_key:
-            models = list(ANTHROPIC_ONLY_MODELS)
+            base_models = list(ANTHROPIC_ONLY_MODELS)
         elif openai_api_key:
-            models = list(OPENAI_ONLY_MODELS)
+            base_models = list(OPENAI_ONLY_MODELS)
+
+        if stitch_api_key:
+            # Stitch screens are slow to generate, so Stitch takes the first
+            # variant slot and the remaining slots keep the usual rotation.
+            if base_models:
+                models = [Llm.STITCH_GEMINI_3_8_FLASH, *base_models]
+            else:
+                models = list(STITCH_ONLY_MODELS)
+        elif base_models:
+            models = base_models
         else:
-            raise Exception("No OpenAI or Anthropic key")
+            raise Exception("No OpenAI, Anthropic, Gemini or Google Stitch key")
 
         # Cycle through models: [A, B] with num=5 becomes [A, B, A, B, A]
         selected_models: List[Llm] = []
@@ -566,6 +588,7 @@ class AgenticGenerationStage:
         stack: str | None = None,
         input_mode: str | None = None,
         generation_type: str | None = None,
+        stitch_api_key: str | None = None,
     ):
         self.send_message = send_message
         self.openai_api_key = openai_api_key
@@ -573,6 +596,7 @@ class AgenticGenerationStage:
         self.anthropic_api_key = anthropic_api_key
         self.gemini_api_key = gemini_api_key
         self.replicate_api_key = replicate_api_key
+        self.stitch_api_key = stitch_api_key
         self.should_generate_images = should_generate_images
         self.should_extract_assets = should_extract_assets
         self.file_state = file_state
@@ -654,6 +678,7 @@ class AgenticGenerationStage:
                 initial_file_state=self.file_state,
                 option_codes=self.option_codes,
                 recorder=recorder,
+                stitch_api_key=self.stitch_api_key,
             )
             completion = await runner.run(model, prompt_messages)
             if completion:
@@ -815,6 +840,7 @@ class CodeGenerationMiddleware(Middleware):
                 openai_api_key=context.extracted_params.openai_api_key,
                 anthropic_api_key=context.extracted_params.anthropic_api_key,
                 gemini_api_key=context.extracted_params.gemini_api_key,
+                stitch_api_key=context.extracted_params.stitch_api_key,
             )
             if IS_DEBUG_ENABLED:
                 await context.send_message(
@@ -840,6 +866,7 @@ class CodeGenerationMiddleware(Middleware):
                 stack=str(context.extracted_params.stack),
                 input_mode=str(context.extracted_params.input_mode),
                 generation_type=context.extracted_params.generation_type,
+                stitch_api_key=context.extracted_params.stitch_api_key,
             )
 
             context.variant_completions = await generation_stage.process_variants(

@@ -224,6 +224,28 @@ function SettingsTab({ settings, setSettings, appTheme, setAppTheme }: Props) {
                 />
               </div>
 
+              <div>
+                <p className="text-sm font-medium text-gray-700 dark:text-zinc-300">
+                  Google Stitch API key
+                </p>
+                <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
+                  From stitch.withgoogle.com → Settings → API Keys. Only stored in
+                  your browser. Never stored on servers. Overrides your .env config.
+                </p>
+                <Input
+                  id="stitch-api-key"
+                  className="mt-2"
+                  placeholder="Google Stitch API key"
+                  value={settings.stitchApiKey || ""}
+                  onChange={(e) =>
+                    setSettings((s) => ({
+                      ...s,
+                      stitchApiKey: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+
               {!IS_RUNNING_ON_CLOUD && (
                 <div>
                   <p className="text-sm font-medium text-gray-700 dark:text-zinc-300">

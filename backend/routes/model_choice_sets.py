@@ -70,3 +70,8 @@ OPENAI_ONLY_MODELS = (
     Llm.GPT_5_5_HIGH,
     Llm.GPT_5_5_LOW,
 )
+# Stitch is billed through the user's Google Stitch account, not per token.
+STITCH_ONLY_MODELS = (
+    Llm.STITCH_GEMINI_3_8_FLASH,
+    Llm.STITCH_GEMINI_3_5_FLASH_LITE,
+)

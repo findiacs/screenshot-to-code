@@ -42,8 +42,9 @@ You need **at least one** model provider key (OpenAI, Anthropic, or Gemini).
 **Gemini and Replicate are strongly recommended for the best quality of
 screenshot-to-code accuracy** — Gemini powers asset extraction (reusing the
 real logos/images from your screenshot) and Replicate powers image
-generation, background removal, and image editing. Adding all four keys gives
-the best results and lets you compare multiple models per generation.
+generation, background removal, and image editing. Adding all of them gives
+the best results and lets you compare multiple models per generation. A Google
+Stitch API key optionally adds Stitch as a design-agent variant.
 
 | Key | Required? | What it unlocks |
 |-----|-----------|-----------------|
@@ -51,9 +52,21 @@ the best results and lets you compare multiple models per generation.
 | `ANTHROPIC_API_KEY` | One of these three | Claude code-gen variants (Opus 5, Opus 4.8, Fable 5, Sonnet 4.6) |
 | `GEMINI_API_KEY` | One of these three — **strongly recommended** | Gemini code-gen variants (3 Flash, 3.1 Pro); extracts real assets from the screenshot; required for video mode |
 | `REPLICATE_API_KEY` | **Strongly recommended** | Image editing, background removal, and Replicate-backed image generation — without it, `edit_images` and `remove_backgrounds` are unavailable |
+| `STITCH_API_KEY` | Optional | Google Stitch variant (screenshot or text prompt rendered by Stitch MCP). Create a key at stitch.withgoogle.com → Settings → API Keys |
 
 With more keys, the app automatically picks a stronger mix of models per
-variant; with a single key it uses that provider's models only.
+variant; with a single key it uses that provider's models only. When a Stitch
+key is present, Stitch takes the first variant slot.
+
+### Google Stitch (optional)
+
+Stitch runs through its remote MCP server (`https://stitch.googleapis.com/mcp`).
+For a screenshot, the image is uploaded to a new Stitch project and recreated
+with `edit_screens`; text prompts use `generate_screen_from_text`. The resulting
+HTML is downloaded back into the app. Stitch screens take 60–120 seconds, so
+the Stitch variant finishes later than the LLM variants, and update requests on
+a Stitch variant edit the same Stitch screen. The Stitch variant is intended
+for the `html_tailwind` / `html_css` stacks.
 
 If you'd like to run the app with Ollama open-source models (not recommended due to poor-quality results), [follow this comment](https://github.com/abi/screenshot-to-code/issues/354#issuecomment-2435479853).
 
@@ -65,6 +78,7 @@ echo "OPENAI_API_KEY=sk-your-key" > .env
 echo "ANTHROPIC_API_KEY=your-key" >> .env
 echo "GEMINI_API_KEY=your-key" >> .env
 echo "REPLICATE_API_KEY=r8_your-key" >> .env
+echo "STITCH_API_KEY=your-key" >> .env
 poetry install
 # Install the Chromium browser used by the screenshot preview tool.
 # On Linux, use `poetry run playwright install --with-deps chromium` to also
@@ -75,7 +89,7 @@ poetry env activate
 poetry run uvicorn main:app --reload --port 7001
 ```
 
-You can also set up OpenAI, Anthropic, and Gemini keys using the settings dialog in the frontend (click the gear icon after loading the app). Replicate must be configured in `backend/.env` as `REPLICATE_API_KEY`. The Settings dialog also shows whether **screenshot preview** is available on your backend.
+You can also set up OpenAI, Anthropic, Gemini, and Google Stitch keys using the settings dialog in the frontend (click the gear icon after loading the app). Replicate must be configured in `backend/.env` as `REPLICATE_API_KEY`. The Settings dialog also shows whether **screenshot preview** is available on your backend.
 
 > **Screenshot preview** (optional) lets the agent render its own generated page in a headless browser and visually check its work. It's enabled automatically once Chromium is installed (the `playwright install chromium` step above, or automatically in the Docker image). If Chromium is missing, the app just skips the tool — the Settings dialog shows whether it's available.
 

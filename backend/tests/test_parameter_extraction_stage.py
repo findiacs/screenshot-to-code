@@ -109,3 +109,35 @@ async def test_extracts_design_system_from_request() -> None:
     )
 
     assert extracted.design_system == "Reuse .mockup-frame"
+
+@pytest.mark.asyncio
+async def test_extracts_stitch_api_key_from_settings_dialog() -> None:
+    stage = ParameterExtractionStage(AsyncMock())
+
+    extracted = await stage.extract_and_validate(
+        {
+            "generatedCodeConfig": "html_tailwind",
+            "inputMode": "text",
+            "stitchApiKey": "stitch-from-ui",
+            "prompt": {"text": "hello"},
+        }
+    )
+
+    assert extracted.stitch_api_key == "stitch-from-ui"
+
+@pytest.mark.asyncio
+async def test_extracts_stitch_api_key_from_env_when_not_in_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("routes.generate_code.STITCH_API_KEY", "stitch-from-env")
+    stage = ParameterExtractionStage(AsyncMock())
+
+    extracted = await stage.extract_and_validate(
+        {
+            "generatedCodeConfig": "html_tailwind",
+            "inputMode": "text",
+            "prompt": {"text": "hello"},
+        }
+    )
+
+    assert extracted.stitch_api_key == "stitch-from-env"

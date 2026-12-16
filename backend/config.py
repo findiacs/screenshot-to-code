@@ -9,6 +9,10 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", None)
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", None)
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", None)
 
+# Google Stitch (remote MCP server that generates UI screens)
+STITCH_API_KEY = os.environ.get("STITCH_API_KEY", None)
+STITCH_MCP_URL = os.environ.get("STITCH_MCP_URL", "https://stitch.googleapis.com/mcp")
+
 # Image generation (optional)
 REPLICATE_API_KEY = os.environ.get("REPLICATE_API_KEY", None)
 
