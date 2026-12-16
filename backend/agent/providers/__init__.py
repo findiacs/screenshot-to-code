@@ -9,6 +9,7 @@ from agent.providers.base import (
 from agent.providers.factory import create_provider_session
 from agent.providers.gemini import GeminiProviderSession, serialize_gemini_tools
 from agent.providers.openai import OpenAIProviderSession, parse_event, serialize_openai_tools
+from agent.providers.stitch import StitchProviderSession
 
 __all__ = [
     "AnthropicProviderSession",
@@ -18,6 +19,7 @@ __all__ = [
     "OpenAIProviderSession",
     "ProviderSession",
     "ProviderTurn",
+    "StitchProviderSession",
     "StreamEvent",
     "create_provider_session",
     "parse_event",
