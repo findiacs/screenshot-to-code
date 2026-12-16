@@ -64,6 +64,9 @@ class Llm(Enum):
     GEMINI_3_6_FLASH_MEDIUM = "gemini-3.6-flash (medium thinking)"
     GEMINI_3_6_FLASH_LOW = "gemini-3.6-flash (low thinking)"
     GEMINI_3_6_FLASH_MINIMAL = "gemini-3.6-flash (minimal thinking)"
+    # Google Stitch (UI design agent reached through the Stitch MCP server)
+    STITCH_GEMINI_3_8_FLASH = "stitch (gemini-3.8-flash)"
+    STITCH_GEMINI_3_5_FLASH_LITE = "stitch (gemini-3.5-flash-lite)"
 
 
 class Completion(TypedDict):
@@ -135,12 +138,26 @@ MODEL_PROVIDER: dict[Llm, str] = {
     Llm.GEMINI_3_6_FLASH_MEDIUM: "gemini",
     Llm.GEMINI_3_6_FLASH_LOW: "gemini",
     Llm.GEMINI_3_6_FLASH_MINIMAL: "gemini",
+    # Google Stitch models
+    Llm.STITCH_GEMINI_3_8_FLASH: "stitch",
+    Llm.STITCH_GEMINI_3_5_FLASH_LITE: "stitch",
 }
 
 # Convenience sets for membership checks
 OPENAI_MODELS = {m for m, p in MODEL_PROVIDER.items() if p == "openai"}
 ANTHROPIC_MODELS = {m for m, p in MODEL_PROVIDER.items() if p == "anthropic"}
 GEMINI_MODELS = {m for m, p in MODEL_PROVIDER.items() if p == "gemini"}
+STITCH_MODELS = {m for m, p in MODEL_PROVIDER.items() if p == "stitch"}
+
+# Stitch `modelId` values accepted by generate_screen_from_text / edit_screens.
+STITCH_MODEL_CONFIG: dict[Llm, dict[str, str]] = {
+    Llm.STITCH_GEMINI_3_8_FLASH: {"model_id": "GEMINI_3_8_FLASH"},
+    Llm.STITCH_GEMINI_3_5_FLASH_LITE: {"model_id": "GEMINI_3_5_FLASH_LITE"},
+}
+
+
+def get_stitch_model_id(model: Llm) -> str | None:
+    return STITCH_MODEL_CONFIG.get(model, {}).get("model_id")
 
 OPENAI_MODEL_CONFIG: dict[Llm, dict[str, str]] = {
     Llm.GPT_5_4_MINI_LOW: {"api_name": "gpt-5.4-mini", "reasoning_effort": "low"},
