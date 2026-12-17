@@ -287,6 +287,7 @@ class _PreparedRequest:
     edit_screen: Optional[_ScreenRef] = None
     image_bytes: Optional[bytes] = None
     image_mime_type: str = "image/png"
+    design_md: Optional[str] = None
 
 
 class StitchProviderSession(ProviderSession):
@@ -360,11 +361,11 @@ class StitchProviderSession(ProviderSession):
                     "Generate a new screen with Stitch instead."
                 )
             change_request = _extract_change_request(_last_user_text(entries))
-            prompt = _append_design_system(change_request, design_system)
             return _PreparedRequest(
-                prompt=prompt,
-                device_type=_device_type_from_prompt(prompt),
+                prompt=change_request,
+                device_type=_device_type_from_prompt(change_request),
                 edit_screen=_ScreenRef(screen_ref[0], screen_ref[1]),
+                design_md=design_system,
             )
 
         images = _last_user_images(entries)
@@ -375,27 +376,32 @@ class StitchProviderSession(ProviderSession):
             additional = _extract_additional_instructions(last_user)
             if additional:
                 prompt = f"{prompt}\n\nAdditional instructions: {additional}"
-            prompt = _append_design_system(prompt, design_system)
             return _PreparedRequest(
                 prompt=prompt,
                 device_type=_device_type_for_image(image_bytes),
                 image_bytes=image_bytes,
                 image_mime_type=mime_type,
+                design_md=design_system,
             )
 
-        prompt = _append_design_system(_clean_user_prompt(last_user), design_system)
+        prompt = _clean_user_prompt(last_user)
         if not prompt.strip():
             raise StitchError("Google Stitch needs a text prompt or a screenshot.")
         return _PreparedRequest(
             prompt=prompt,
             device_type=_device_type_from_prompt(prompt),
+            design_md=design_system,
         )
 
     async def _generate_screen(
         self, prepared: _PreparedRequest, on_event: EventSink
     ) -> tuple[str, _ScreenRef, dict[str, Any]]:
         client = self._client
+        design_asset_id: Optional[str] = None
+        design_applied_by_generation = False
+
         if prepared.edit_screen is not None:
+            project_id = prepared.edit_screen.project_id
             await on_event(
                 StreamEvent(
                     type="thinking_delta",
@@ -403,6 +409,10 @@ class StitchProviderSession(ProviderSession):
                 )
             )
             response = await self._edit_with_verification(prepared)
+            if prepared.design_md:
+                design_asset_id = await self._create_design_system(
+                    project_id, prepared, on_event
+                )
         else:
             await on_event(
                 StreamEvent(
@@ -410,6 +420,10 @@ class StitchProviderSession(ProviderSession):
                 )
             )
             project_id = await client.create_project(self._project_title)
+            if prepared.design_md:
+                design_asset_id = await self._create_design_system(
+                    project_id, prepared, on_event
+                )
             if prepared.image_bytes is not None:
                 await on_event(
                     StreamEvent(
@@ -454,9 +468,35 @@ class StitchProviderSession(ProviderSession):
                     prepared.prompt,
                     device_type=prepared.device_type,
                     model_id=self._model_id,
+                    design_system=(
+                        f"assets/{design_asset_id}" if design_asset_id else None
+                    ),
                 )
+                design_applied_by_generation = design_asset_id is not None
 
         screens = extract_screens(response)
+        first_screen_name = screen_resource_name(screens[0]) if screens else None
+        if (
+            design_asset_id
+            and not design_applied_by_generation
+            and first_screen_name is not None
+        ):
+            # generate_screen_from_text accepts a designSystem directly, but
+            # edit_screens / image flows do not, so apply it to the screen
+            # afterwards (the official V1 "apply design system" step).
+            await on_event(
+                StreamEvent(
+                    type="thinking_delta",
+                    text="Applying the Google Stitch design system…",
+                )
+            )
+            applied = await client.apply_design_system(
+                project_id, first_screen_name, design_asset_id
+            )
+            if extract_screens(applied):
+                response = applied
+                screens = extract_screens(response)
+
         if not screens:
             detail = extract_response_text(response).strip()
             if detail:
@@ -466,7 +506,7 @@ class StitchProviderSession(ProviderSession):
         screen_name = screen_resource_name(screen)
         if screen_name is None:
             raise StitchError("Google Stitch did not return a screen id.")
-        project_id, screen_id = split_screen_resource_name(screen_name)
+        screen_project_id, screen_id = split_screen_resource_name(screen_name)
         html_file = screen_html_file_name(screen)
         if html_file is None:
             raise StitchError("Google Stitch did not return an HTML file for the screen.")
@@ -477,7 +517,23 @@ class StitchProviderSession(ProviderSession):
             )
         )
         html = await client.download_html(html_file)
-        return html, _ScreenRef(project_id, screen_id), response
+        return html, _ScreenRef(screen_project_id, screen_id), response
+
+    async def _create_design_system(
+        self, project_id: str, prepared: _PreparedRequest, on_event: EventSink
+    ) -> str:
+        assert prepared.design_md is not None
+        await on_event(
+            StreamEvent(
+                type="thinking_delta",
+                text="Creating a Google Stitch design system from the selected design system…",
+            )
+        )
+        return await self._client.create_design_system_from_design_md(
+            project_id,
+            prepared.design_md,
+            device_type=prepared.device_type,
+        )
 
     async def _edit_with_verification(
         self, prepared: _PreparedRequest
