@@ -75,7 +75,9 @@ from routes.model_choice_sets import (
     OPENAI_ANTHROPIC_MODELS,
     OPENAI_ONLY_MODELS,
     STITCH_ONLY_MODELS,
+    STITCH_SUPPORTED_STACKS,
     VIDEO_VARIANT_MODELS,
+    is_stitch_only_provider,
 )
 
 # from utils import pprint_prompt
@@ -429,10 +431,22 @@ class ModelSelectionStage:
         anthropic_api_key: str | None,
         gemini_api_key: str | None = None,
         stitch_api_key: str | None = None,
+        stack: str | None = None,
     ) -> List[Llm]:
         """Select appropriate models based on available API keys"""
         try:
             num_variants = 2 if generation_type == "update" else NUM_VARIANTS
+            if (
+                generation_type != "update"
+                and is_stitch_only_provider(
+                    openai_api_key,
+                    anthropic_api_key,
+                    gemini_api_key,
+                    stitch_api_key,
+                )
+            ):
+                # Stitch-only creates run two slow Stitch screens, not four.
+                num_variants = 2
             variant_models = self._get_variant_models(
                 generation_type,
                 input_mode,
@@ -441,6 +455,7 @@ class ModelSelectionStage:
                 anthropic_api_key,
                 gemini_api_key,
                 stitch_api_key,
+                stack,
             )
 
             # Print the variant models (one per line)
@@ -449,7 +464,11 @@ class ModelSelectionStage:
                 print(f"Variant {index + 1}: {model.value}")
 
             return variant_models
-        except Exception:
+        except Exception as exc:
+            message = str(exc)
+            if message.startswith("Google Stitch only produces"):
+                await self.throw_error(message)
+                raise Exception(message)
             await self.throw_error(
                 "No OpenAI, Anthropic, Gemini or Google Stitch API key found. Please add the "
                 "environment variable OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY or "
@@ -467,6 +486,7 @@ class ModelSelectionStage:
         anthropic_api_key: str | None,
         gemini_api_key: str | None,
         stitch_api_key: str | None = None,
+        stack: str | None = None,
     ) -> List[Llm]:
         """Simple model cycling that scales with num_variants"""
 
@@ -502,9 +522,19 @@ class ModelSelectionStage:
             base_models = list(OPENAI_ONLY_MODELS)
 
         if stitch_api_key:
+            stitch_supported_stack = stack is None or stack in STITCH_SUPPORTED_STACKS
+            if not stitch_supported_stack:
+                if not base_models:
+                    raise Exception(
+                        "Google Stitch only produces HTML + Tailwind pages. "
+                        "Select the HTML + Tailwind stack, or add an OpenAI, Anthropic or Gemini key."
+                    )
+                # Stitch cannot satisfy the other stack contracts; use the
+                # standard rotation only.
+                models = base_models
             # Stitch screens are slow to generate, so Stitch takes the first
             # variant slot and the remaining slots keep the usual rotation.
-            if base_models:
+            elif base_models:
                 models = [Llm.STITCH_GEMINI_3_8_FLASH, *base_models]
             else:
                 models = list(STITCH_ONLY_MODELS)
@@ -799,6 +829,19 @@ class StatusBroadcastMiddleware(Middleware):
         num_variants = (
             NUM_VARIANTS_VIDEO if is_video_mode else 2 if is_update else NUM_VARIANTS
         )
+        if (
+            not is_video_mode
+            and not is_update
+            and is_stitch_only_provider(
+                context.extracted_params.openai_api_key,
+                context.extracted_params.anthropic_api_key,
+                context.extracted_params.gemini_api_key,
+                context.extracted_params.stitch_api_key,
+            )
+        ):
+            # A Stitch-only create would otherwise fan out four slow Stitch
+            # generations for one prompt.
+            num_variants = 2
 
         # Tell frontend how many variants we're using
         await context.send_message("variantCount", str(num_variants), 0)
@@ -841,6 +884,7 @@ class CodeGenerationMiddleware(Middleware):
                 anthropic_api_key=context.extracted_params.anthropic_api_key,
                 gemini_api_key=context.extracted_params.gemini_api_key,
                 stitch_api_key=context.extracted_params.stitch_api_key,
+                stack=str(context.extracted_params.stack),
             )
             if IS_DEBUG_ENABLED:
                 await context.send_message(

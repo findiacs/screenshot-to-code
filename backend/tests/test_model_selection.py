@@ -233,7 +233,7 @@ class TestModelSelectionStitch:
 
     @pytest.mark.asyncio
     async def test_stitch_only(self):
-        """Stitch only: both Stitch models cycle across four variants."""
+        """Stitch only: a create runs two variants, one per Stitch model."""
         models = await self.model_selector.select_models(
             generation_type="create",
             input_mode="text",
@@ -241,11 +241,10 @@ class TestModelSelectionStitch:
             anthropic_api_key=None,
             gemini_api_key=None,
             stitch_api_key="key",
+            stack="html_tailwind",
         )
 
         expected = [
-            Llm.STITCH_GEMINI_3_8_FLASH,
-            Llm.STITCH_GEMINI_3_5_FLASH_LITE,
             Llm.STITCH_GEMINI_3_8_FLASH,
             Llm.STITCH_GEMINI_3_5_FLASH_LITE,
         ]
@@ -261,6 +260,7 @@ class TestModelSelectionStitch:
             anthropic_api_key=None,
             gemini_api_key="key",
             stitch_api_key="key",
+            stack="html_tailwind",
         )
 
         expected = [
@@ -281,6 +281,7 @@ class TestModelSelectionStitch:
             anthropic_api_key="key",
             gemini_api_key="key",
             stitch_api_key="key",
+            stack="html_tailwind",
         )
 
         expected = [
@@ -288,3 +289,44 @@ class TestModelSelectionStitch:
             Llm.GEMINI_3_FLASH_PREVIEW_MINIMAL,
         ]
         assert models == expected
+
+    @pytest.mark.asyncio
+    async def test_stitch_is_skipped_for_other_stacks_when_another_key_exists(self):
+        """Stitch returns HTML + Tailwind, so other stacks fall back to the standard rotation."""
+        models = await self.model_selector.select_models(
+            generation_type="create",
+            input_mode="text",
+            openai_api_key=None,
+            anthropic_api_key=None,
+            gemini_api_key="key",
+            stitch_api_key="key",
+            stack="react_tailwind",
+        )
+
+        expected = [
+            Llm.GEMINI_3_FLASH_PREVIEW_MINIMAL,
+            Llm.GEMINI_3_1_PRO_PREVIEW_LOW,
+            Llm.GEMINI_3_FLASH_PREVIEW_HIGH,
+            Llm.GEMINI_3_1_PRO_PREVIEW_HIGH,
+        ]
+        assert models == expected
+
+    @pytest.mark.asyncio
+    async def test_stitch_only_with_unsupported_stack_explains_the_constraint(self):
+        mock_throw_error = AsyncMock()
+        selector = ModelSelectionStage(mock_throw_error)
+
+        with pytest.raises(Exception, match=r"HTML \+ Tailwind"):
+            await selector.select_models(
+                generation_type="create",
+                input_mode="text",
+                openai_api_key=None,
+                anthropic_api_key=None,
+                gemini_api_key=None,
+                stitch_api_key="key",
+                stack="react_tailwind",
+            )
+
+        mock_throw_error.assert_awaited_once()
+        assert mock_throw_error.await_args is not None
+        assert "HTML + Tailwind" in mock_throw_error.await_args.args[0]
