@@ -57,6 +57,10 @@ class FakeStitchClient:
         self.download_html = AsyncMock(
             return_value="<!DOCTYPE html><html><head><title>Page</title></head><body>Hello</body></html>"
         )
+        self.create_design_system_from_design_md = AsyncMock(return_value="asset123")
+        self.apply_design_system = AsyncMock(
+            return_value=_generation_response("111", "222", "projects/111/files/333")
+        )
         self.close = AsyncMock()
 
 
@@ -297,3 +301,145 @@ async def test_update_retries_once_when_the_edited_screen_is_not_readable() -> N
     assert client.edit_screens.await_count == 2
     content = turn.tool_calls[0].arguments["content"]
     assert extract_stitch_screen_marker(content) == ("111", "555")
+
+
+@pytest.mark.asyncio
+async def test_text_create_with_design_system_uses_a_native_stitch_design_system() -> None:
+    messages: list[Any] = [
+        {"role": "system", "content": "You are a coding agent."},
+        {
+            "role": "user",
+            "content": (
+                "Generate UI for a pricing page.\n"
+                "Selected stack: html_tailwind.\n\n"
+                "<design_system>\n# DS\nUse teal accents.\n</design_system>\n\n"
+                "# Instructions\n- Make sure it looks modern and sleek."
+            ),
+        },
+    ]
+    client = FakeStitchClient()
+    session = StitchProviderSession(
+        api_key="key",
+        model=Llm.STITCH_GEMINI_3_8_FLASH,
+        prompt_messages=messages,
+        client=client,  # type: ignore[arg-type]
+    )
+
+    async def on_event(event: Any) -> None:
+        return None
+
+    turn = await session.stream_turn(on_event)
+
+    assert client.create_design_system_from_design_md.await_args is not None
+    ds_args, ds_kwargs = client.create_design_system_from_design_md.await_args
+    assert ds_args[0] == "111"
+    assert "Use teal accents." in ds_args[1]
+    assert ds_kwargs["device_type"] == "DESKTOP"
+    assert client.generate_screen_from_text.await_args is not None
+    gen_args, gen_kwargs = client.generate_screen_from_text.await_args
+    assert "Use teal accents." not in gen_args[1]
+    assert gen_kwargs["design_system"] == "assets/asset123"
+    client.apply_design_system.assert_not_awaited()
+    assert len(turn.tool_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_image_create_with_design_system_applies_it_to_the_generated_screen() -> None:
+    buffer = io.BytesIO()
+    Image.new("RGB", (400, 300), "white").save(buffer, format="PNG")
+    data_url = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+    messages: list[Any] = [
+        {"role": "system", "content": "You are a coding agent."},
+        {
+            "role": "user",
+            "content": [
+                {"type": "image_url", "image_url": {"url": data_url, "detail": "high"}},
+                {
+                    "type": "text",
+                    "text": (
+                        "Generate code for a web page that looks exactly like the provided screenshot(s).\n\n"
+                        "Selected stack: html_tailwind.\n\n"
+                        "<design_system>\n# DS\nUse teal accents.\n</design_system>"
+                    ),
+                },
+            ],
+        },
+    ]
+    client = FakeStitchClient()
+    client.edit_screens = AsyncMock(
+        return_value=_generation_response("111", "222", "projects/111/files/333")
+    )
+    client.apply_design_system = AsyncMock(
+        return_value=_generation_response(
+            "111", "888", "projects/111/files/777", "Applied the design system."
+        )
+    )
+    session = StitchProviderSession(
+        api_key="key",
+        model=Llm.STITCH_GEMINI_3_8_FLASH,
+        prompt_messages=messages,
+        client=client,  # type: ignore[arg-type]
+    )
+
+    async def on_event(event: Any) -> None:
+        return None
+
+    turn = await session.stream_turn(on_event)
+
+    assert client.apply_design_system.await_args is not None
+    assert client.apply_design_system.await_args.args == (
+        "111",
+        "projects/111/screens/222",
+        "asset123",
+    )
+    assert client.download_html.await_args is not None
+    assert client.download_html.await_args.args == ("projects/111/files/777",)
+    content = turn.tool_calls[0].arguments["content"]
+    assert extract_stitch_screen_marker(content) == ("111", "888")
+
+
+@pytest.mark.asyncio
+async def test_update_with_design_system_creates_and_applies_it() -> None:
+    client = FakeStitchClient()
+    client.edit_screens = AsyncMock(
+        return_value=_generation_response("111", "333", "projects/111/files/444")
+    )
+    client.apply_design_system = AsyncMock(
+        return_value=_generation_response("111", "777", "projects/111/files/888")
+    )
+    messages: list[Any] = [
+        {"role": "system", "content": "You are a coding agent."},
+        {
+            "role": "user",
+            "content": (
+                'You are editing an existing file.\n\n'
+                f'<current_file path="index.html">\n{_old_page_html()}\n</current_file>\n\n'
+                "<design_system>\n# DS\nUse teal accents.\n</design_system>\n\n"
+                "<change_request>\nMake the button blue\n</change_request>"
+            ),
+        },
+    ]
+    session = StitchProviderSession(
+        api_key="key",
+        model=Llm.STITCH_GEMINI_3_8_FLASH,
+        prompt_messages=messages,
+        client=client,  # type: ignore[arg-type]
+    )
+
+    async def on_event(event: Any) -> None:
+        return None
+
+    turn = await session.stream_turn(on_event)
+
+    assert client.create_design_system_from_design_md.await_args is not None
+    assert client.create_design_system_from_design_md.await_args.args[0] == "111"
+    assert client.edit_screens.await_args is not None
+    assert client.edit_screens.await_args.args[2] == "Make the button blue"
+    assert client.apply_design_system.await_args is not None
+    assert client.apply_design_system.await_args.args == (
+        "111",
+        "projects/111/screens/333",
+        "asset123",
+    )
+    content = turn.tool_calls[0].arguments["content"]
+    assert extract_stitch_screen_marker(content) == ("111", "777")

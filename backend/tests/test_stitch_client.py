@@ -285,3 +285,81 @@ def test_split_screen_resource_name() -> None:
     assert split_screen_resource_name("projects/123/screens/abc") == ("123", "abc")
     with pytest.raises(StitchError):
         split_screen_resource_name("not-a-screen")
+
+
+@pytest.mark.asyncio
+async def test_create_design_system_from_design_md_uploads_then_creates() -> None:
+    calls: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        params = body["params"]
+        calls.append(params)
+        name = params["name"]
+        if name == "upload_design_md":
+            return _rpc_result(
+                {
+                    "structuredContent": {
+                        "id": "inst-1",
+                        "sourceScreen": "projects/123/screens/inst-1",
+                    }
+                }
+            )
+        if name == "create_design_system_from_design_md":
+            return _rpc_result({"structuredContent": {"assetId": "asset-abc"}})
+        raise AssertionError(name)
+
+    client = _make_client(handler)
+    asset_id = await client.create_design_system_from_design_md(
+        "123", "# Design System\nUse teal.", device_type="DESKTOP"
+    )
+
+    assert asset_id == "asset-abc"
+    assert calls[0]["name"] == "upload_design_md"
+    upload_args = calls[0]["arguments"]
+    assert isinstance(upload_args, dict)
+    assert upload_args["projectId"] == "123"
+    assert base64.b64decode(upload_args["designMdBase64"]).decode() == (
+        "# Design System\nUse teal."
+    )
+    assert calls[1]["name"] == "create_design_system_from_design_md"
+    assert calls[1]["arguments"] == {
+        "projectId": "123",
+        "selectedScreenInstance": {
+            "id": "inst-1",
+            "sourceScreen": "projects/123/screens/inst-1",
+        },
+        "deviceType": "DESKTOP",
+    }
+
+
+@pytest.mark.asyncio
+async def test_create_design_system_rejects_empty_markdown() -> None:
+    client = _make_client(lambda request: httpx.Response(500))
+    with pytest.raises(StitchError, match="empty"):
+        await client.create_design_system_from_design_md("123", "   ")
+
+
+@pytest.mark.asyncio
+async def test_apply_design_system_uses_screen_id_and_bare_asset_id() -> None:
+    captured: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = json.loads(request.content)["params"]
+        captured["name"] = params["name"]
+        captured["arguments"] = params["arguments"]
+        return _rpc_result({"structuredContent": {"outputComponents": []}})
+
+    client = _make_client(handler)
+    await client.apply_design_system(
+        "123", "projects/123/screens/screen-9", "assets/asset-abc"
+    )
+
+    assert captured["name"] == "apply_design_system"
+    assert captured["arguments"] == {
+        "projectId": "123",
+        "selectedScreenInstances": [
+            {"id": "screen-9", "sourceScreen": "projects/123/screens/screen-9"}
+        ],
+        "assetId": "asset-abc",
+    }

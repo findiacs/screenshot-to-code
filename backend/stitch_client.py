@@ -25,6 +25,9 @@ STITCH_RESEARCH_TOOL_TIMEOUT = 60.0
 # Screen generation is a long-running operation (often 40-120 s).  Never retry
 # a timed-out generation: the screen may still appear in the project.
 STITCH_GENERATION_TIMEOUT = 600.0
+# Creating a project design system from DESIGN.md is quick but involves two
+# server-side processing steps.
+STITCH_DESIGN_SYSTEM_TIMEOUT = 180.0
 
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 _SCREEN_NAME_RE = re.compile(r"^projects/([^/]+)/screens/([^/]+)$")
@@ -340,6 +343,84 @@ class StitchClient:
             arguments["modelId"] = model_id
         return await self.call_tool(
             "edit_screens", arguments, timeout=STITCH_GENERATION_TIMEOUT
+        )
+
+    async def create_design_system_from_design_md(
+        self,
+        project_id: str,
+        design_md: str,
+        *,
+        device_type: Optional[str] = None,
+    ) -> str:
+        """Upload DESIGN.md to a project and create a Stitch design system.
+
+        Returns the bare asset id (``assets/{id}`` without the prefix).
+        """
+        if not design_md.strip():
+            raise StitchError("The design system markdown is empty.")
+        project = _normalize_project_id(project_id)
+        encoded = base64.b64encode(design_md.encode("utf-8")).decode("ascii")
+        uploaded = await self.call_tool(
+            "upload_design_md",
+            {"projectId": project, "designMdBase64": encoded},
+            timeout=STITCH_DESIGN_SYSTEM_TIMEOUT,
+        )
+        instance_id = uploaded.get("id")
+        source_screen = uploaded.get("sourceScreen")
+        if (
+            not isinstance(instance_id, str)
+            or not instance_id
+            or not isinstance(source_screen, str)
+            or not source_screen
+        ):
+            raise StitchError(
+                "Google Stitch did not return the uploaded DESIGN.md screen."
+            )
+        arguments: dict[str, Any] = {
+            "projectId": project,
+            "selectedScreenInstance": {
+                "id": instance_id,
+                "sourceScreen": source_screen,
+            },
+        }
+        if device_type:
+            arguments["deviceType"] = device_type
+        payload = await self.call_tool(
+            "create_design_system_from_design_md",
+            arguments,
+            timeout=STITCH_DESIGN_SYSTEM_TIMEOUT,
+        )
+        asset_id = payload.get("assetId")
+        if not isinstance(asset_id, str) or not asset_id:
+            name = payload.get("name")
+            asset_id = name if isinstance(name, str) else None
+        if not isinstance(asset_id, str) or not asset_id:
+            raise StitchError("Google Stitch did not return a design system id.")
+        return asset_id.removeprefix("assets/")
+
+    async def apply_design_system(
+        self,
+        project_id: str,
+        screen_name: str,
+        asset_id: str,
+    ) -> dict[str, Any]:
+        """Apply a design system to an existing Stitch screen."""
+        project = _normalize_project_id(project_id)
+        _, screen_id = split_screen_resource_name(screen_name)
+        bare_asset = asset_id.removeprefix("assets/")
+        if not bare_asset:
+            raise StitchError("Google Stitch design system id is missing.")
+        arguments: dict[str, Any] = {
+            "projectId": project,
+            # Only id and sourceScreen are allowed here; position/dimension
+            # fields make Stitch reject the request.
+            "selectedScreenInstances": [
+                {"id": screen_id, "sourceScreen": screen_name}
+            ],
+            "assetId": bare_asset,
+        }
+        return await self.call_tool(
+            "apply_design_system", arguments, timeout=STITCH_GENERATION_TIMEOUT
         )
 
     async def list_screens(self, project_id: str) -> list[dict[str, Any]]:

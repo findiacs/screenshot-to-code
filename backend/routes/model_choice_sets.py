@@ -75,3 +75,19 @@ STITCH_ONLY_MODELS = (
     Llm.STITCH_GEMINI_3_8_FLASH,
     Llm.STITCH_GEMINI_3_5_FLASH_LITE,
 )
+
+# Stitch returns standalone HTML + Tailwind pages, so it only satisfies the
+# html_tailwind stack contract.
+STITCH_SUPPORTED_STACKS = ("html_tailwind",)
+
+
+def is_stitch_only_provider(
+    openai_api_key: str | None,
+    anthropic_api_key: str | None,
+    gemini_api_key: str | None,
+    stitch_api_key: str | None,
+) -> bool:
+    """True when Google Stitch is the only generation provider available."""
+    return bool(stitch_api_key) and not (
+        openai_api_key or anthropic_api_key or gemini_api_key
+    )
