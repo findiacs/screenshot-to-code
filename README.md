@@ -56,7 +56,9 @@ Stitch API key optionally adds Stitch as a design-agent variant.
 
 With more keys, the app automatically picks a stronger mix of models per
 variant; with a single key it uses that provider's models only. When a Stitch
-key is present, Stitch takes the first variant slot.
+key is present (and the HTML + Tailwind stack is selected), Stitch takes the
+first variant slot; with a Stitch-only key, create flows run two Stitch
+variants instead of four.
 
 ### Google Stitch (optional)
 
@@ -69,10 +71,17 @@ MCP tool itself warns it can take a few minutes; test screens here took around
 against the LLM variants. Update requests on a Stitch variant edit the same
 Stitch screen.
 
+If a design system is selected, the DESIGN.md is uploaded to the Stitch project
+and turned into a Stitch design system: text generation passes the resulting
+`designSystem` id to `generate_screen_from_text`, and screenshot/update flows
+apply the design system to the finished screen with `apply_design_system`.
+
 Stitch returns a standalone HTML + Tailwind page, so the variant matches the
 `html_tailwind` stack. Other stacks (`html_css`, React, Vue, Bootstrap, Ionic)
-are not converted by this integration — for those, convert the Stitch HTML with
-the official `stitch-react-components` / `stitch-react-native` skills or add a
+are not converted by this integration: when another provider key is present
+Stitch is skipped for those stacks, and when Stitch is the only key the request
+is rejected with a message. For other stacks, convert the Stitch HTML with the
+official `stitch-react-components` / `stitch-react-native` skills or add a
 conversion step.
 
 If you'd like to run the app with Ollama open-source models (not recommended due to poor-quality results), [follow this comment](https://github.com/abi/screenshot-to-code/issues/354#issuecomment-2435479853).
